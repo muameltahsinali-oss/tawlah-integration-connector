@@ -7,28 +7,43 @@ Production Windows connector that bridges **Tawlah** online orders to local POS 
 | Component | Description |
 |-----------|-------------|
 | `TIC.WindowsService` | Background sync service (orders, queue, health) |
-| `TIC.Tray` | System tray dashboard, wizard, diagnostics |
+| `TIC.Tray` | System tray dashboard, Arabic setup wizard, diagnostics |
 | `TIC.Speedo` | Metadata-driven Speedo SQL driver |
-| `Tawlah Connector API` | Backend in `sufrahlogic` (`/api/connector/v1`) |
+| Tawlah Connector API | Backend in `sufrahlogic` (`/api/connector/v1`) |
 
-## Quick start
+## Quick start (restaurant — 3–5 minutes)
 
-1. Provision connector in Tawlah dashboard (owner token):
-   - `POST /api/connector/v1/installations` with `{ menu_id, name, driver: "speedo" }`
-2. Install .NET 8 Desktop Runtime on the restaurant PC.
-3. Build or install TIC MSI (see [DEPLOYMENT.md](docs/DEPLOYMENT.md)).
-4. Run **TIC Tray** first-run wizard: Menu ID, connector token, SQL connection.
-5. Start Windows Service `TawlahIntegrationConnector`.
+1. **Tawlah dashboard** → Settings → **Speedo connector** → **Create pairing code**
+2. On the restaurant PC, download and install **TawlahIntegrationConnector.msi** from the same page  
+   ([latest release](https://github.com/muameltahsinali-oss/tawlah-integration-connector/releases/latest/download/TawlahIntegrationConnector.msi))
+3. The Arabic setup wizard opens automatically:
+   - Enter pairing code
+   - Auto-discover SQL Server / Speedo database
+   - Test API + SQL
+   - Install & start Windows Service (UAC once)
+4. When ready for production: tray menu → **Go Live** (disable simulation mode)
+
+No manual `.NET` install, `menu_id`, or connector token required.
 
 Data directory: `%ProgramData%\Tawlah\TIC\`
 
-## Build
+See also: [Quick start (Arabic)](docs/QUICKSTART_AR.md)
+
+## Download
+
+| Channel | URL |
+|---------|-----|
+| GitHub Release (MSI) | `releases/latest/download/TawlahIntegrationConnector.msi` |
+| Tawlah dashboard | Settings → Speedo connector → Download installer |
+
+## Build (developers)
 
 ```powershell
 dotnet build TIC.sln -c Release
-dotnet publish src/TIC.WindowsService/TIC.WindowsService.csproj -c Release -o publish/service
-dotnet publish src/TIC.Tray/TIC.Tray.csproj -c Release -o publish/tray
+./installer/build-installer.ps1 -Configuration Release
 ```
+
+Requires [WiX Toolset](https://wixtoolset.org/) v5+ on PATH.
 
 ## Tests
 
@@ -40,6 +55,7 @@ dotnet test tests/TIC.Tests/TIC.Tests.csproj --filter LiveSpeedo
 
 ## Documentation
 
+- [Quick start (Arabic)](docs/QUICKSTART_AR.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Deployment](docs/DEPLOYMENT.md)
 - [Configuration](docs/CONFIGURATION.md)
