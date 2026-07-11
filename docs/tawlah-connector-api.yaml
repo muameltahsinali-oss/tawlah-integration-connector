@@ -1,0 +1,108 @@
+openapi: 3.0.3
+info:
+  title: Tawlah Connector API
+  version: 1.0.0
+  description: REST API for Tawlah Integration Connector (TIC) Windows agents.
+servers:
+  - url: https://api.tawlah.rest/api/connector/v1
+paths:
+  /installations:
+    post:
+      summary: Provision connector installation (owner Bearer auth)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [menu_id, name]
+              properties:
+                menu_id: { type: integer }
+                name: { type: string }
+                driver: { type: string, default: speedo }
+      responses:
+        '201':
+          description: Installation created with one-time connector token
+  /auth/verify:
+    post:
+      summary: Verify connector token
+      security:
+        - connectorAuth: []
+      responses:
+        '200':
+          description: Token valid
+  /menus/{menuId}/orders:
+    get:
+      summary: List orders for connector ingestion
+      security:
+        - connectorAuth: []
+      parameters:
+        - in: path
+          name: menuId
+          required: true
+          schema: { type: integer }
+        - in: query
+          name: since
+          schema: { type: string, format: date-time }
+        - in: query
+          name: status
+          schema: { type: string, example: submitted,paid }
+      responses:
+        '200':
+          description: Orders list
+  /menus/{menuId}/orders/{orderId}/ack:
+    post:
+      summary: Acknowledge POS sync result
+      security:
+        - connectorAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event]
+              properties:
+                event: { type: string, enum: [received, pos_created, failed] }
+                pos_reference: { type: string }
+                error_code: { type: string }
+                error_message: { type: string }
+      responses:
+        '200':
+          description: Event recorded
+  /heartbeat:
+    post:
+      summary: Connector health heartbeat
+      security:
+        - connectorAuth: []
+      responses:
+        '200':
+          description: Heartbeat stored
+  /menus/{menuId}/catalog:
+    get:
+      summary: Menu catalog for product mapping
+      security:
+        - connectorAuth: []
+      responses:
+        '200':
+          description: Catalog payload
+  /broadcasting/auth:
+    post:
+      summary: Pusher private channel auth for connector
+      security:
+        - connectorAuth: []
+      responses:
+        '200':
+          description: Pusher auth signature
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+    connectorAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: Use `Connector <token>` scheme

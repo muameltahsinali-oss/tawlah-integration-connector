@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package Name="Tawlah Integration Connector"
+           Manufacturer="Tawlah"
+           Version="1.0.0.0"
+           UpgradeCode="A1B2C3D4-E5F6-7890-ABCD-EF1234567890"
+           Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of TIC is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Feature Id="MainFeature" Title="Tawlah Integration Connector" Level="1">
+      <ComponentRef Id="ServiceExe" />
+      <ComponentRef Id="ServicePayload" />
+      <ComponentRef Id="TrayExe" />
+      <ComponentRef Id="TrayPayload" />
+      <ComponentRef Id="DataFolder" />
+      <ComponentRef Id="StartupTray" />
+    </Feature>
+
+    <Property Id="WixShellExecTarget" Value="[#TrayExeFile]" />
+    <CustomAction Id="LaunchTray" BinaryRef="Wix4UtilCA" DllEntry="WixShellExec" Impersonate="yes" Return="asyncNoWait" />
+    <InstallExecuteSequence>
+      <Custom Action="LaunchTray" After="InstallFinalize" Condition="NOT Installed" />
+    </InstallExecuteSequence>
+  </Package>
+
+  <Fragment>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="Tawlah">
+          <Directory Id="TICFOLDER" Name="TIC">
+            <Directory Id="SERVICEFOLDER" Name="Service" />
+            <Directory Id="TRAYFOLDER" Name="Tray" />
+          </Directory>
+        </Directory>
+      </Directory>
+      <Directory Id="CommonAppDataFolder">
+        <Directory Id="TICDATAFOLDER" Name="Tawlah">
+          <Directory Id="TICDATASUB" Name="TIC" />
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="ApplicationProgramsFolder" Name="Tawlah" />
+      </Directory>
+      <Directory Id="DesktopFolder" />
+      <Directory Id="StartupFolder" />
+    </Directory>
+  </Fragment>
+
+  <Fragment>
+    <Component Id="ServiceExe" Directory="SERVICEFOLDER" Guid="B1111111-1111-1111-1111-111111111111">
+      <File Id="ServiceExeFile" Source="!(bindpath.service)\TIC.WindowsService.exe" KeyPath="yes" />
+      <util:ServiceInstall Id="TicServiceInstall"
+                           Name="TawlahIntegrationConnector"
+                           DisplayName="Tawlah Integration Connector"
+                           Description="Syncs Tawlah orders to local POS systems"
+                           Type="ownProcess"
+                           Start="auto"
+                           Account="LocalSystem"
+                           ErrorControl="normal" />
+      <util:ServiceControl Id="TicServiceControl"
+                           Name="TawlahIntegrationConnector"
+                           Start="install"
+                           Stop="both"
+                           Remove="uninstall" />
+    </Component>
+
+    <Component Id="ServicePayload" Directory="SERVICEFOLDER" Guid="B2222222-2222-2222-2222-222222222222">
+      <Files Include="!(bindpath.service)\**">
+        <Exclude Files="!(bindpath.service)\TIC.WindowsService.exe" />
+      </Files>
+    </Component>
+
+    <Component Id="TrayExe" Directory="TRAYFOLDER" Guid="C1111111-1111-1111-1111-111111111111">
+      <File Id="TrayExeFile" Source="!(bindpath.tray)\TIC.Tray.exe" KeyPath="yes" />
+      <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="Tawlah TIC" Target="[#TrayExeFile]" />
+      <Shortcut Id="StartMenuShortcut" Directory="ApplicationProgramsFolder" Name="Tawlah TIC" Target="[#TrayExeFile]" />
+    </Component>
+
+    <Component Id="TrayPayload" Directory="TRAYFOLDER" Guid="C2222222-2222-2222-2222-222222222222">
+      <Files Include="!(bindpath.tray)\**">
+        <Exclude Files="!(bindpath.tray)\TIC.Tray.exe" />
+      </Files>
+    </Component>
+
+    <Component Id="DataFolder" Directory="TICDATASUB" Guid="D3333333-3333-3333-3333-333333333333">
+      <CreateFolder />
+    </Component>
+
+    <Component Id="StartupTray" Directory="StartupFolder" Guid="E4444444-4444-4444-4444-444444444444">
+      <Shortcut Id="StartupShortcut" Name="Tawlah TIC" Target="[#TrayExeFile]" />
+    </Component>
+  </Fragment>
+</Wix>

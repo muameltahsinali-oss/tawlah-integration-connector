@@ -1,0 +1,10 @@
+bin/
+obj/
+publish/
+artifacts/
+*.user
+*.suo
+.vs/
+*.log
+connector.secrets.bin
+queue.db
