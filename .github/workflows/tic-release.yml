@@ -24,9 +24,6 @@ jobs:
           dotnet tool install --global wix --version 5.0.2
           echo "$env:USERPROFILE\.dotnet\tools" >> $env:GITHUB_PATH
 
-      - name: Install WiX Util extension
-        run: wix extension add -g WixToolset.Util.wixext --version 5.0.2
-
       - name: Build and test
         run: |
           dotnet build -c Release

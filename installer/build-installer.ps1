@@ -14,7 +14,7 @@ $publishArgs = @(
     "-c", $Configuration,
     "-r", $Runtime,
     "--self-contained", "true",
-    "/p:PublishSingleFile=false",
+    "/p:PublishSingleFile=true",
     "/p:IncludeNativeLibrariesForSelfExtract=true"
 )
 
@@ -36,14 +36,7 @@ $trayDir = (Resolve-Path "$OutputDir\tray").Path
 
 Write-Host "Building MSI with WiX..."
 Push-Location "$PSScriptRoot\TIC.Installer"
-$wixVersion = (wix --version).Trim()
-$utilVersion = if ($wixVersion -match '^(\d+\.\d+\.\d+)') { $Matches[1] } else { "5.0.2" }
-wix extension add -g WixToolset.Util.wixext --version $utilVersion
-if ($LASTEXITCODE -ne 0) {
-    throw "Failed to install WixToolset.Util.wixext $utilVersion"
-}
 wix build Package.wxs `
-    -ext WixToolset.Util.wixext `
     -bindpath service="$serviceDir" `
     -bindpath tray="$trayDir" `
     -o "$artifacts\TawlahIntegrationConnector.msi"
