@@ -46,6 +46,7 @@ public partial class SetupWizardWindow : Window
         Width = 620;
         Height = 560;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        ShowInTaskbar = true;
 
         _back.Content = WizardStrings.BackBtn;
         _next.Content = WizardStrings.NextBtn;
@@ -295,7 +296,11 @@ public partial class SetupWizardWindow : Window
         _status.Text = WizardStrings.Success;
         _next.Content = WizardStrings.FinishBtn;
         _next.Click -= async (_, _) => await OnNextAsync();
-        _next.Click += (_, _) => Close();
-        MessageBox.Show(WizardStrings.Success);
+        _next.Click += (_, _) =>
+        {
+            DialogResult = true;
+            Close();
+        };
+        MessageBox.Show(WizardStrings.Success, WizardStrings.Title);
     }
 }

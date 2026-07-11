@@ -1,13 +1,13 @@
+using System.Drawing;
 using System.Globalization;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Threading;
 using Hardcodet.Wpf.TaskbarNotification;
-using TIC.Core.Abstractions;
 using TIC.Infrastructure.Configuration;
 using TIC.Infrastructure.Ipc;
 using TIC.Infrastructure.Windows;
 using TIC.Shared;
+using TIC.Tray.Resources;
 
 namespace TIC.Tray;
 
@@ -18,10 +18,16 @@ public partial class App : System.Windows.Application
     private readonly NamedPipeIpcClient _ipc = new();
     private DispatcherTimer? _statusTimer;
     private string _lastStatus = "unknown";
+    private Icon? _trayIconImage;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        DispatcherUnhandledException += (_, args) =>
+        {
+            MessageBox.Show(args.Exception.Message, "Tawlah TIC", MessageBoxButton.OK, MessageBoxImage.Error);
+            args.Handled = true;
+        };
 
         if (CultureInfo.CurrentUICulture.TwoLetterISOLanguageName is not "ar")
         {
@@ -32,6 +38,10 @@ public partial class App : System.Windows.Application
         _mainWindow = new MainWindow();
         MainWindow = _mainWindow;
         _trayIcon = (TaskbarIcon)FindResource("TrayIcon");
+        _trayIconImage = TrayIconFactory.CreateIcon(Color.FromArgb(0x1B, 0x7A, 0x4E));
+        _trayIcon.Icon = _trayIconImage;
+        _trayIcon.Visibility = Visibility.Visible;
+        _trayIcon.TrayMouseDoubleClick += (_, _) => ShowMainWindow();
         StartStatusMonitor();
 
         var config = new ConnectorConfigurationStore();
@@ -55,20 +65,62 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        if (!config.IsConfigured)
+        var forceSetup = e.Args.Contains("--setup", StringComparer.OrdinalIgnoreCase);
+        if (!config.IsConfigured || forceSetup)
         {
-            var wizard = new SetupWizardWindow(config);
-            wizard.ShowDialog();
+            RunSetupWizard(config);
+            if (!config.IsConfigured)
+            {
+                Shutdown();
+                return;
+            }
         }
 
         _mainWindow.Hide();
+        _trayIcon.ShowBalloonTip(
+            "Tawlah TIC",
+            "يعمل في شريط المهام بجانب الساعة. انقر مرتين لفتح لوحة التحكم.",
+            BalloonIcon.Info);
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
         _statusTimer?.Stop();
         _trayIcon?.Dispose();
+        if (_trayIconImage is not null)
+        {
+            TrayIconFactory.DestroyIcon(_trayIconImage);
+            _trayIconImage = null;
+        }
         base.OnExit(e);
+    }
+
+    private static void RunSetupWizard(ConnectorConfigurationStore config)
+    {
+        while (!config.IsConfigured)
+        {
+            var wizard = new SetupWizardWindow(config)
+            {
+                ShowInTaskbar = true,
+                Topmost = true
+            };
+            wizard.ShowDialog();
+
+            if (config.IsConfigured)
+            {
+                return;
+            }
+
+            var exit = MessageBox.Show(
+                "لم يكتمل إعداد ربط سبيدو.\nهل تريد إعادة المحاولة؟",
+                "Tawlah TIC",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (exit == MessageBoxResult.No)
+            {
+                return;
+            }
+        }
     }
 
     private void StartStatusMonitor()
@@ -86,7 +138,7 @@ public partial class App : System.Windows.Application
         var response = await _ipc.SendAsync(new IpcRequest { Command = IpcCommand.GetStatus });
         if (!response.Success || response.Status is null)
         {
-            UpdateTrayBadge("offline", "TIC — غير متصل");
+            UpdateTrayBadge(Color.FromArgb(0x9C, 0xA3, 0xAF), "TIC — غير متصل");
             return;
         }
 
@@ -100,15 +152,15 @@ public partial class App : System.Windows.Application
 
         if (healthy)
         {
-            UpdateTrayBadge("ok", $"TIC — متصل ({s.CurrentRestaurant ?? "سبيدو"})");
+            UpdateTrayBadge(Color.FromArgb(0x16, 0xA3, 0x4A), $"TIC — متصل ({s.CurrentRestaurant ?? "سبيدو"})");
         }
         else if (degraded)
         {
-            UpdateTrayBadge("warn", "TIC — تحذير: تحقق من API أو SQL");
+            UpdateTrayBadge(Color.FromArgb(0xCA, 0x8A, 0x04), "TIC — تحذير: تحقق من API أو SQL");
         }
         else
         {
-            UpdateTrayBadge("error", "TIC — الخدمة متوقفة أو غير مهيأة");
+            UpdateTrayBadge(Color.FromArgb(0xDC, 0x26, 0x26), "TIC — الخدمة متوقفة أو غير مهيأة");
         }
 
         if (_lastStatus != "ok" && healthy)
@@ -123,56 +175,61 @@ public partial class App : System.Windows.Application
         _lastStatus = healthy ? "ok" : degraded ? "warn" : "error";
     }
 
-    private void UpdateTrayBadge(string level, string tooltip)
+    private void UpdateTrayBadge(Color color, string tooltip)
     {
         if (_trayIcon is null) return;
         _trayIcon.ToolTipText = tooltip;
+        if (_trayIconImage is not null)
+        {
+            TrayIconFactory.DestroyIcon(_trayIconImage);
+        }
+
+        _trayIconImage = TrayIconFactory.CreateIcon(color);
+        _trayIcon.Icon = _trayIconImage;
     }
 
-    private void OpenDashboard_Click(object sender, RoutedEventArgs e)
-    {
-        _mainWindow?.Show();
-        _mainWindow?.Activate();
-    }
-
-    private async void ShowStatus_Click(object sender, RoutedEventArgs e)
+    private void ShowMainWindow()
     {
         if (_mainWindow is null) return;
         _mainWindow.Show();
-        await _mainWindow.ShowStatusAsync();
+        _mainWindow.Activate();
+        _mainWindow.WindowState = WindowState.Normal;
+    }
+
+    private void OpenDashboard_Click(object sender, RoutedEventArgs e) => ShowMainWindow();
+
+    private async void ShowStatus_Click(object sender, RoutedEventArgs e)
+    {
+        ShowMainWindow();
+        if (_mainWindow is not null) await _mainWindow.ShowStatusAsync();
     }
 
     private async void TestConnections_Click(object sender, RoutedEventArgs e)
     {
-        if (_mainWindow is null) return;
-        _mainWindow.Show();
-        await _mainWindow.TestConnectionsAsync();
+        ShowMainWindow();
+        if (_mainWindow is not null) await _mainWindow.TestConnectionsAsync();
     }
 
     private async void CompatibilityReport_Click(object sender, RoutedEventArgs e)
     {
-        if (_mainWindow is null) return;
-        _mainWindow.Show();
-        await _mainWindow.CompatibilityAsync();
+        ShowMainWindow();
+        if (_mainWindow is not null) await _mainWindow.CompatibilityAsync();
     }
 
     private async void ViewLogs_Click(object sender, RoutedEventArgs e)
     {
-        if (_mainWindow is null) return;
-        _mainWindow.Show();
-        await _mainWindow.ViewLogsAsync();
+        ShowMainWindow();
+        if (_mainWindow is not null) await _mainWindow.ViewLogsAsync();
     }
 
     private void Settings_Click(object sender, RoutedEventArgs e)
     {
-        var wizard = new SetupWizardWindow(new ConnectorConfigurationStore());
-        wizard.ShowDialog();
+        RunSetupWizard(new ConnectorConfigurationStore());
     }
 
     private void Reconnect_Click(object sender, RoutedEventArgs e)
     {
-        var wizard = new SetupWizardWindow(new ConnectorConfigurationStore());
-        wizard.ShowDialog();
+        RunSetupWizard(new ConnectorConfigurationStore());
         _ = RefreshTrayStatusAsync();
     }
 
@@ -182,7 +239,7 @@ public partial class App : System.Windows.Application
         var settings = config.Load();
         settings.SimulationMode = false;
         config.Save(settings);
-        MessageBox.Show("Simulation mode disabled. TIC is in production mode.");
+        MessageBox.Show("تم إيقاف وضع التجربة. TIC في وضع الإنتاج.", "Tawlah TIC");
         if (_mainWindow is not null) await _mainWindow.ShowStatusAsync();
     }
 
@@ -201,12 +258,9 @@ public partial class App : System.Windows.Application
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message);
+            MessageBox.Show(ex.Message, "Tawlah TIC", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
-    private void Exit_Click(object sender, RoutedEventArgs e)
-    {
-        Shutdown();
-    }
+    private void Exit_Click(object sender, RoutedEventArgs e) => Shutdown();
 }
